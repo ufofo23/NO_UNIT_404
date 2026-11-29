@@ -22,6 +22,11 @@ namespace NO404.Core
         /// <summary>Off by default: a test sitting must not write over somebody's campaign.</summary>
         public bool AllowSaves;
         public DevPriorNights PriorNights = DevPriorNights.Untouched;
+        /// <summary>
+        /// The chosen night's randoms, in the order they are handed out. Empty means they are
+        /// drawn as usual. The main and the story subquest are placed either way.
+        /// </summary>
+        public List<string> RandomPicks = new List<string>();
     }
 
     /// <summary>

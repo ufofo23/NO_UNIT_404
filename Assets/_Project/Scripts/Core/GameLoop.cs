@@ -693,6 +693,7 @@ namespace NO404.Core
             _devSession = true;
             ServiceHub.Save.WritesSuspended = !options.AllowSaves;
             MainOnlyMode.Set(options.MainOnly);
+            DevQuestPick.Set(night, options.RandomPicks);
 
             var spawn = WorldBuilder.OfficeSpawn;
             if (spawn != null) _player.Teleport(spawn.position, spawn.rotation);
@@ -704,6 +705,8 @@ namespace NO404.Core
             SetMode(GameMode.Playing);
             Log.Info("Dev", "developer start: night " + night +
                             (options.MainOnly ? ", main only" : string.Empty) +
+                            (options.RandomPicks != null && options.RandomPicks.Count > 0
+                                ? ", randoms " + string.Join("/", options.RandomPicks.ToArray()) : string.Empty) +
                             (options.AllowSaves ? ", saves on" : ", saves off") +
                             ", earlier nights " + options.PriorNights);
         }
@@ -723,6 +726,7 @@ namespace NO404.Core
             _devSession = false;
             ServiceHub.Save.WritesSuspended = false;
             MainOnlyMode.Set(false);
+            DevQuestPick.Clear();
         }
 
         /// <summary>

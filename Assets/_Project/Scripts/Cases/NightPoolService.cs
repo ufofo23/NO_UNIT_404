@@ -223,6 +223,18 @@ namespace NO404.Cases
                 if (!string.IsNullOrEmpty(story.mutexGroup)) takenMutex.Add(story.mutexGroup);
             }
 
+            // The developer start can name tonight's randoms instead of drawing them. The seed
+            // is left unspent (the generator above is local), so the next night is drawn as it
+            // would have been.
+            IReadOnlyList<string> picks;
+            if (DevQuestPick.TryGet(nightIndex, out picks))
+            {
+                TakePicks(picks, candidates, takenMutex);
+                Log.Info("Pool", "night " + nightIndex + " picked by hand " + _selected.Count + ": " +
+                                 string.Join(", ", new List<string>(_selected).ToArray()));
+                return _selected;
+            }
+
             int placed = _selected.Count;
             var quota = QuotaFor(nightIndex);
             int target = RandomFloor;
@@ -388,6 +400,45 @@ namespace NO404.Cases
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Places the developer start's hand-picked randoms, in the order given.
+        ///
+        /// A pick that tonight's world cannot start is left out rather than placed: the night's
+        /// queue waits on every case it holds, so a case whose conditions never come true would
+        /// hold the shift forever. Quota, weights and the fourth slot do not apply - choosing
+        /// the night by hand is the point.
+        /// </summary>
+        void TakePicks(IReadOnlyList<string> picks, List<CaseDefinition> candidates, HashSet<string> takenMutex)
+        {
+            bool skipped = false;
+
+            for (int i = 0; i < picks.Count; i++)
+            {
+                CaseDefinition def = null;
+                for (int k = 0; k < candidates.Count; k++)
+                    if (candidates[k].caseId == picks[i]) { def = candidates[k]; break; }
+
+                if (def == null)
+                {
+                    Log.Warn("Pool", picks[i] + " was picked but is not a startable random of this night; left out");
+                    skipped = true;
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(def.mutexGroup) && takenMutex.Contains(def.mutexGroup))
+                {
+                    Log.Warn("Pool", picks[i] + " shares mutex group " + def.mutexGroup + " with an earlier pick; left out");
+                    skipped = true;
+                    continue;
+                }
+
+                Accept(def, candidates, takenMutex);
+            }
+
+            if (skipped)
+                EventBus.Publish(new NotificationEvent("ui.dev.notify.pick_skipped", NotificationSeverity.Warning));
         }
 
         void Accept(CaseDefinition def, List<CaseDefinition> candidates, HashSet<string> takenMutex)

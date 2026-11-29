@@ -3306,6 +3306,11 @@ ui.dev.main_only,메인 사건만 진행 (랜덤 사건 · 일반 방문자 · �
 ui.dev.allow_saves,저장 허용 (끄면 이 세션은 세이브 파일을 건드리지 않음),Allow saving (off: this session never touches the save files)
 ui.dev.start,시작,Start
 ui.dev.notify.saves_off,개발자 모드: 이 세션은 저장이 꺼져 있습니다.,Developer mode: saving is off for this session.
+ui.dev.random_label,랜덤 퀘스트 — 누른 순서대로 나옴 · 안 고르면 평소처럼 추첨 · 메인과 고정 스토리는 항상 포함 · '메인 사건만 진행'이 켜져 있으면 무시,Random quests - in the order clicked · none picked: drawn as usual · main and story subquest always run · ignored with Main case only on
+ui.dev.random_auto,자동 추첨으로,Draw automatically
+ui.dev.random_entry,{0}  {1},{0}  {1}
+ui.dev.random_entry_picked,{0}. {1}  {2},{0}. {1}  {2}
+ui.dev.notify.pick_skipped,개발자 모드: 고른 랜덤 퀘스트 중 지금 조건에서 시작할 수 없는 것은 뺐습니다.,Developer mode: picked random quests that cannot start in the current state were left out.
 # ================================================================ case N2-M01
 case.n2m01.failsafe.notify,인터폰 기록에 같은 방문자의 호출이 두 번 남아 있습니다.,The interphone log holds two calls from the same visitor.
 reason.saw_the_same_man_twice,같은 사람을 두 곳에서 봤다,Saw the same man in two places

@@ -32,6 +32,7 @@ namespace NO404.Tests
         {
             // Both are switches on the sitting, and the next test is the same sitting.
             MainOnlyMode.Set(false);
+            DevQuestPick.Clear();
             ServiceHub.Save.WritesSuspended = false;
 
             // And the shift it opened is still running. The next suite starts from the menu.
@@ -128,6 +129,42 @@ namespace NO404.Tests
         }
 
         [UnityTest]
+        public IEnumerator PickedRandomsAreTheNightsRandomsInTheOrderPicked()
+        {
+            var loop = GameLoop.Instance;
+            Assert.IsNotNull(loop);
+
+            // Two of night 2's randoms that an untouched world can start, taken in reverse id
+            // order so a queue that merely sorted by id would be caught.
+            var startable = new List<string>();
+            string story = null;
+            foreach (var def in ServiceHub.Content.Cases)
+            {
+                if (def == null || def.nightIndex != 2 || def.isFixedMain) continue;
+                if (def.isFixedStory) { story = def.caseId; continue; }
+                if (def.trigger == Cases.CaseTrigger.Time &&
+                    (def.startConditions == null || def.startConditions.Length == 0) &&
+                    (def.blockedBy == null || def.blockedBy.Length == 0))
+                    startable.Add(def.caseId);
+            }
+
+            Assert.IsNotNull(story, "night 2 has no story subquest");
+            Assert.GreaterOrEqual(startable.Count, 2, "night 2 has fewer than two unconditional randoms");
+            startable.Sort(string.CompareOrdinal);
+            var picks = new List<string> { startable[startable.Count - 1], startable[0] };
+
+            yield return StartAndWait(loop, new DevStartOptions { Night = 2, RandomPicks = picks });
+
+            CollectionAssert.AreEquivalent(new[] { "N2-M01", story, picks[0], picks[1] },
+                                           new List<string>(ServiceHub.Cases.DrawnTonight),
+                                           "the night is its main, its story and exactly the picks");
+
+            // v5.1 4.2: random A, story, random B, main.
+            CollectionAssert.AreEqual(new[] { picks[0], story, picks[1], "N2-M01" },
+                                      new List<string>(ServiceHub.Cases.NightChain));
+        }
+
+        [UnityTest]
         public IEnumerator ARealNewGameAfterwardsSavesAndRunsAWholeNightAgain()
         {
             var loop = GameLoop.Instance;
@@ -146,6 +183,8 @@ namespace NO404.Tests
                            "a campaign started after a developer session would never save");
             Assert.IsFalse(MainOnlyMode.Active,
                            "a campaign started after a developer session would have only its mains");
+            Assert.IsFalse(DevQuestPick.Active,
+                           "a campaign started after a developer session would keep the hand-picked randoms");
         }
     }
 }
