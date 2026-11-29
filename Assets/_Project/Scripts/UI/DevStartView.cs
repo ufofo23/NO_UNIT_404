@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using NO404.Cases;
 using NO404.Core;
 
 namespace NO404.UI
@@ -23,6 +25,19 @@ namespace NO404.UI
 
         Image[] _nightButtons;
         Image[] _priorButtons;
+
+        RectTransform _randomList;
+        int _randomListNight;
+        readonly List<RandomEntry> _randomEntries = new List<RandomEntry>();
+
+        /// <summary>One of the chosen night's thirteen randoms, as a button.</summary>
+        sealed class RandomEntry
+        {
+            public string CaseId;
+            public string Title;
+            public Image Image;
+            public Text Label;
+        }
 
         public static DevStartView Create(Transform parent)
         {
@@ -55,7 +70,7 @@ namespace NO404.UI
                 int night = i + 1;
                 var button = UiFactory.CreateButton("Night" + night, root,
                                                     Loc.T("ui.dev.night_button", night), 18,
-                                                    () => { _options.Night = night; Refresh(); });
+                                                    () => SelectNight(night));
                 UiFactory.Pin(button.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(0f, 1f),
                               new Vector2(120f + i * 128f, -256f), new Vector2(120f, 48f));
                 _nightButtons[i] = button.GetComponent<Image>();
@@ -79,6 +94,20 @@ namespace NO404.UI
             var allowSaves = UiFactory.CreateToggle("AllowSaves", root, Loc.T("ui.dev.allow_saves"),
                                                     _options.AllowSaves, v => _options.AllowSaves = v);
             Place((RectTransform)allowSaves.transform, -516f, 1100f, 32f);
+
+            // ---- which randoms (empty: drawn as usual) ----
+            var randomLabel = UiFactory.CreateText("RandomLabel", root, Loc.T("ui.dev.random_label"), 16,
+                                                   TextAnchor.MiddleLeft, UiFactory.TextMuted);
+            Place(randomLabel.rectTransform, -572f, 1300f, 28f);
+
+            var auto = UiFactory.CreateButton("RandomAuto", root, Loc.T("ui.dev.random_auto"), 16,
+                                              () => { _options.RandomPicks.Clear(); Refresh(); });
+            UiFactory.Pin(auto.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                          new Vector2(1440f, -568f), new Vector2(240f, 36f));
+
+            _randomList = new GameObject("RandomList", typeof(RectTransform)).GetComponent<RectTransform>();
+            _randomList.SetParent(root, false);
+            UiFactory.Stretch(_randomList, 0f, 0f);
 
             var close = UiFactory.CreateButton("Close", root, Loc.T("ui.common.back"), 18,
                                                () => { var cb = OnClose; if (cb != null) cb(); });
@@ -127,7 +156,8 @@ namespace NO404.UI
                 Night = _options.Night,
                 MainOnly = _options.MainOnly,
                 AllowSaves = _options.AllowSaves,
-                PriorNights = _options.PriorNights
+                PriorNights = _options.PriorNights,
+                RandomPicks = new List<string>(_options.RandomPicks)
             });
         }
 
@@ -139,6 +169,74 @@ namespace NO404.UI
 
             for (int i = 0; i < _priorButtons.Length; i++)
                 _priorButtons[i].color = i == (int)_options.PriorNights ? UiFactory.Accent : UiFactory.PanelAlt;
+
+            if (_randomList == null) return;
+            if (_randomListNight != _options.Night) RebuildRandomList();
+
+            for (int i = 0; i < _randomEntries.Count; i++)
+            {
+                var entry = _randomEntries[i];
+                int order = _options.RandomPicks.IndexOf(entry.CaseId);
+
+                entry.Image.color = order >= 0 ? UiFactory.Accent : UiFactory.PanelAlt;
+                entry.Label.text = order >= 0
+                    ? Loc.T("ui.dev.random_entry_picked", order + 1, entry.CaseId, entry.Title)
+                    : Loc.T("ui.dev.random_entry", entry.CaseId, entry.Title);
+            }
+        }
+
+        /// <summary>
+        /// Lays out the chosen night's randoms: everything in its pool except the main and the
+        /// story subquest, which the pool always places. Built when the night changes, because
+        /// each night has its own thirteen.
+        /// </summary>
+        void RebuildRandomList()
+        {
+            for (int i = _randomList.childCount - 1; i >= 0; i--)
+                Destroy(_randomList.GetChild(i).gameObject);
+            _randomEntries.Clear();
+            _randomListNight = _options.Night;
+
+            var content = ServiceHub.Content;
+            if (content == null) return;
+
+            var randoms = new List<CaseDefinition>();
+            foreach (var def in content.Cases)
+                if (def != null && def.nightIndex == _options.Night && !def.isFixedMain && !def.isFixedStory)
+                    randoms.Add(def);
+
+            randoms.Sort((a, b) => string.CompareOrdinal(a.caseId, b.caseId));
+
+            const int columns = 3;
+            for (int i = 0; i < randoms.Count; i++)
+            {
+                var def = randoms[i];
+                string caseId = def.caseId;
+
+                var button = UiFactory.CreateButton("Random_" + caseId, _randomList, string.Empty, 15,
+                                                    () => TogglePick(caseId));
+                UiFactory.Pin(button.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                              new Vector2(120f + (i % columns) * 528f, -612f - (i / columns) * 46f),
+                              new Vector2(520f, 40f));
+
+                var label = button.GetComponentInChildren<Text>();
+                label.alignment = TextAnchor.MiddleLeft;
+
+                _randomEntries.Add(new RandomEntry
+                {
+                    CaseId = caseId,
+                    Title = string.IsNullOrEmpty(def.titleKey) ? caseId : Loc.T(def.titleKey),
+                    Image = button.GetComponent<Image>(),
+                    Label = label
+                });
+            }
+        }
+
+        /// <summary>A click adds the random to the end of the order, or takes it out.</summary>
+        void TogglePick(string caseId)
+        {
+            if (!_options.RandomPicks.Remove(caseId)) _options.RandomPicks.Add(caseId);
+            Refresh();
         }
 
         /// <summary>
@@ -147,7 +245,12 @@ namespace NO404.UI
         /// </summary>
         public void SelectNight(int night)
         {
-            _options.Night = Mathf.Clamp(night, 1, GameLoop.FinalNight);
+            int clamped = Mathf.Clamp(night, 1, GameLoop.FinalNight);
+
+            // Picks belong to one night's pool; another night's ids would mean nothing there.
+            if (clamped != _options.Night) _options.RandomPicks.Clear();
+
+            _options.Night = clamped;
             Refresh();
         }
 
@@ -155,6 +258,9 @@ namespace NO404.UI
         {
             gameObject.SetActive(open);
             if (!open) return;
+
+            // Content can arrive after the screen was built; the list is drawn from it.
+            if (_randomEntries.Count == 0) { _randomListNight = 0; Refresh(); }
 
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;

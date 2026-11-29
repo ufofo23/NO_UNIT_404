@@ -323,7 +323,7 @@ namespace NO404.Cases
                 return byTime != 0 ? byTime : string.CompareOrdinal(a.caseId, b.caseId);
             });
 
-            var ordered = ShiftOrder(scheduled);
+            var ordered = ShiftOrder(scheduled, nightIndex);
             for (int i = 0; i < ordered.Count; i++) _nightChain.Add(ordered[i].caseId);
 
             // A mirrored shift rebuilds this twice a second; only a night that actually began
@@ -341,7 +341,7 @@ namespace NO404.Cases
         /// two placed quests sit among them, so the main's conflict arrives in the middle of
         /// the shift rather than whenever its authored time happened to sort it.
         /// </summary>
-        static List<CaseDefinition> ShiftOrder(List<CaseDefinition> sorted)
+        static List<CaseDefinition> ShiftOrder(List<CaseDefinition> sorted, int nightIndex)
         {
             CaseDefinition main = null, story = null;
             var randoms = new List<CaseDefinition>(sorted.Count);
@@ -351,6 +351,21 @@ namespace NO404.Cases
                 if (def.isFixedMain && main == null) main = def;
                 else if (def.isFixedStory && story == null) story = def;
                 else randoms.Add(def);
+            }
+
+            // Randoms the developer start picked by hand go out in the order they were picked.
+            // Sorted apart from the main and the story subquest so the two orders never mix.
+            if (DevQuestPick.Active)
+            {
+                var byTime = new List<CaseDefinition>(randoms);
+                randoms.Sort((a, b) =>
+                {
+                    int pa = DevQuestPick.OrderOf(nightIndex, a.caseId);
+                    int pb = DevQuestPick.OrderOf(nightIndex, b.caseId);
+                    if (pa < 0) pa = int.MaxValue;
+                    if (pb < 0) pb = int.MaxValue;
+                    return pa != pb ? pa.CompareTo(pb) : byTime.IndexOf(a).CompareTo(byTime.IndexOf(b));
+                });
             }
 
             if (story == null) return sorted;
